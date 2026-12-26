@@ -1,0 +1,7 @@
+const test=require('node:test'), assert=require('node:assert/strict')
+const {analyze,has}=require('./review')
+test('separates JavaScript from Java',()=>assert.equal(has('JavaScript','Java'),false))
+test('handles symbols',()=>assert.ok(has('C++ and C#','C++')&&has('C++ and C#','C#')))
+test('ignores placeholder email',()=>assert.equal(analyze('a@example.com').rows[0][1],false))
+test('ten independent checks',()=>assert.equal(analyze('Education').rows.length,10))
+test('scores a valid address',()=>assert.equal(analyze('a@school.edu').score-analyze('a@example.com').score,10))

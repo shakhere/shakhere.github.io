@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DALE • Miami weekend planner</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<header><nav><a href="./" class="brand"><i>DALE</i><b>✳</b></a>
+<button id="discover" class="active">Discover</button><button id="saved">♡ Saved</button>
+<button id="plan">My plan <span id="count">0</span></button></nav></header>
+<main>
+<section class="hero">
+<div class="overline" id="week"></div>
+<h1>Miami, this<br>weekend<span>.</span></h1>
+<button class="primary" id="build">✦ &nbsp; Build my weekend</button>
+</section>
+<div class="intro"><h2 id="heading">What’s on</h2><small>Sample events</small></div>
+<div class="filters">
+<input type="search" id="query" placeholder="Search events or venues" aria-label="Search events or venues">
+<select id="day" aria-label="Day"><option value="">All weekend</option><option value="0">Friday</option><option value="1">Saturday</option><option value="2">Sunday</option></select>
+<select id="area" aria-label="Neighborhood"><option value="">All neighborhoods</option></select>
+<select id="sort" aria-label="Sort events"><option>Featured</option><option>Earliest first</option><option>Lowest price</option></select>
+</div>
+<div class="tags" id="tags"></div>
+<div id="cards"></div>
+<footer>DALE • Miami, FL &nbsp; / &nbsp; Demo listings only. Times and prices are fictional.</footer>
+</main>
+<dialog id="modal" aria-labelledby="title"></dialog>
+<div id="toast" role="status"></div>
+<script src="events.js"></script><script src="planner.js"></script><script src="app.js"></script></body></html>
