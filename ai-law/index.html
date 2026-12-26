@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Law · Time ledger</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f5ef;color:#182e2d;font:15px/1.45 system-ui}
+main,nav{width:min(1080px,92%);margin:auto}header{background:#112f30;color:white}nav,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+nav{padding:19px 0}nav b{font: bold 25px Georgia}nav span{color:#bce6d8;font-size:13px}h1,h2,h3,p{margin:0}h1{font:42px Georgia;letter-spacing:-1px}h2{font:24px Georgia}
+main>.row{margin:32px 0 18px}button,input,select{border:1px solid #ccd6cf;border-radius:8px;font:inherit;padding:10px 13px;background:white;color:inherit;min-width:0}
+button{cursor:pointer;font-size:14px;font-weight:600}button:hover{box-shadow:0 0 0 2px #83bcad}
+.primary{background:#136455;color:white;border-color:transparent}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:15px}
+section,article,dialog{background:white;padding:22px;border:1px solid #dee3dd;border-radius:14px;color:inherit}
+article:first-child{background:#173f3f;color:white}article strong{font:33px Georgia;display:block;margin:7px 0}article span,label,small,.muted{font-size:13px;color:#526867}
+article:first-child span{color:#bfe2d6}article span{font-weight:600}
+section{margin:16px 0}.fields{display:grid;grid-template-columns:1fr 1.35fr auto;align-items:end;gap:12px;margin:16px 0}
+label{display:grid;gap:5px;font-weight:600}input,select{width:100%;font-weight:400;font-size:15px;color:#172f2d}
+dialog{width:min(450px,94%)}dialog::backdrop{background:#0d282991}dialog label{margin:12px 0}
+#log>div{padding:16px 0;border-top:1px solid #e3e7df}#log{margin-top:20px;overflow-wrap:anywhere}
+.info{flex:1;min-width:175px}.amount{text-align:right;min-width:130px}small{display:block}
+.actions button{padding:7px 10px;margin:3px}#search{max-width:270px}#timer{font:30px monospace}
+#note{font-size:13px;color:#526867;margin:20px 0 50px}.empty{text-align:center;padding:28px 0;color:#526867}#running{padding:16px 0}
+[hidden]{display:none!important}@media(max-width:720px){.grid,.fields{grid-template-columns:1fr}.grid{gap:6px}article{padding:12px 16px;display:flex;justify-content:space-between;align-items:center}article strong{font-size:24px;margin:0}section{padding:15px}h1{font-size:32px}.actions{width:100%}#search{max-width:none}.amount{text-align:left}}
+</style>
+<header><nav><b>AI Law</b><span id="mode"></span></nav></header>
+<main>
+<div class="row"><h1>Time ledger</h1><button onclick="openMatter()">＋ New matter</button></div>
+<div class="grid"><article><span>Approved value</span><strong id="total"></strong></article><article><span>Approved hours</span><strong id="hours"></strong></article><article><span>Awaiting review</span><strong id="count"></strong></article></div>
+<section><div class="row"><h2>Time capture</h2><button onclick="openEntry()">＋ Manual entry</button></div>
+<form id="capture" class="fields"><label>Matter<select required name="matter"></select></label><label>Activity<input name="work" required maxlength="250" placeholder="e.g. Drafted client email"></label><button class="primary">▶ Start timer</button></form>
+<div id="running" hidden><div class="row"><div class="info" id="task"></div><div><div id="timer"></div><small id="estimate"></small></div><button class="primary" onclick="act('stop',active)">Stop &amp; review</button></div></div>
+<p class="muted">Each started six minutes suggests 0.1 h. Review before approval. No invoices are sent.</p></section>
+<section><div class="row"><h2>Entries</h2><input id="search" type="search" placeholder="Client, matter, type, judge, county" aria-label="Search entries"><select style="width:auto" id="filter" aria-label="Entry status"><option value="">All entries</option><option>Draft</option><option>Approved</option></select></div>
+<div id="log"></div><small>Totals reflect the filtered entries across all dates.</small></section>
+<section><div class="row"><h2>Matters</h2><small>Use the same client name for multiple cases.</small></div><div id="cases"></div></section>
+<p id="note">Prototype · Use fictional data only. Check rounding against your billing policy.</p></main>
+<dialog id="newMatter"><form id="mf"><h2>New matter</h2>
+<label>Client<input name="client" required list="clients" maxlength="90"></label><datalist id="clients"></datalist>
+<label>Matter name<input name="title" required maxlength="90"></label>
+<label>Hourly rate ($)<input type="number" required name="rate" min=".01" max="99999.99" step=".01"></label>
+<label>Case type<input name="category"></label><label>County<input name="county"></label><label>Judge<input name="judge"></label>
+<div class="row"><button type="button" onclick="this.closest('dialog').close()">Cancel</button><button class="primary">Save matter</button></div></form></dialog>
+<dialog id="entry"><form id="ef"><h2>Time entry</h2><label>Matter<select name="matter" required></select></label><label>Activity<input name="work" required maxlength="250"></label><label>Work date<input type="date" name="day" required></label>
+<div class="row"><label>Minutes<input name="mins" type="number" min="0" max="1440" required></label><label>Seconds<input name="secs" type="number" min="0" max="59" required></label></div>
+<div class="row"><button type="button" onclick="this.closest('dialog').close()">Cancel</button><button class="primary">Save draft</button></div></form></dialog>
+<script>
+const $=id=>document.getElementById(id), demo=location.hostname!=='127.0.0.1'||location.port!=='8765'
+const today=()=>{const d=new Date();return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
+const cash=c=>(c/100).toLocaleString('en-US',{style:'currency',currency:'USD'})
+const clock=s=>[Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(x=>String(x).padStart(2,'0')).join(':')
+let data,active,editing,busy=false,base
+$('mode').textContent=demo?'Interactive demo · Resets on reload':'Local workspace · v0.1'
+function sample(){
+ return {matters:[{id:1,client:'Harbor Studio',title:'Lease review',category:'Contract',county:'Broward',judge:'',rate:35000},{id:2,client:'Harbor Studio',title:'Supplier dispute',category:'Civil',county:'Miami-Dade',judge:'Rivera',rate:30000}],entries:[
+ {id:1,matter:1,work:'Reviewed lease revisions',seconds:1980,day:today(),status:'Approved'},
+ {id:2,matter:2,work:'Client call',seconds:840,day:today(),status:'Draft'}]}
+}
+function simulate(p){
+ if(!data)data=sample()
+ if(p){
+ const e=data.entries.find(x=>x.id===p.id), item={matter:+p.matter,work:p.work,day:p.day||today(),seconds:p.seconds||0}
+ if(p.action==='matter'){
+ if(data.matters.some(m=>m.client.toLowerCase()===p.client.toLowerCase()&&m.title.toLowerCase()===p.title.toLowerCase()))throw Error('Matter already exists')
+ data.matters.push({...p,id:data.matters.length+1,rate:Math.round(p.rate*100)})
+ }
+ if(['manual','start'].includes(p.action))data.entries.unshift({...item,id:Date.now(),status:'Draft',started:p.action==='start'?Date.now():null})
+ if(p.action==='edit')Object.assign(e,item)
+ if(p.action==='stop'){e.seconds=Math.max(1,Math.floor((Date.now()-e.started)/1000));e.started=null}
+ if(p.action==='approve')e.status='Approved'
+ if(p.action==='reopen')e.status='Draft'
+ if(p.action==='discard')data.entries=data.entries.filter(x=>x!==e)
+ }
+ for(const e of data.entries){
+ if(e.started)e.seconds=Math.floor((Date.now()-e.started)/1000)
+ e.units=Math.ceil(e.seconds/360)
+ e.cents=Math.round(e.units*lookup(e).rate/10)
+ }
+ return data
+}
+async function sync(p){
+ if(busy)return false
+ busy=true
+ try{
+ if(demo)data=simulate(p)
+ else{
+ const r=await fetch(p?'/change':'/state',p?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)}:{})
+ const result=await r.json()
+ if(!r.ok)throw Error(result.error||'Unable to load ledger')
+ data=result
+ }
+ render();return true
+ }catch(err){alert(err.message);return false}finally{busy=false}
+}
+const lookup=e=>data.matters.find(m=>m.id===e.matter)
+const nameOf=m=>m.client+' / '+m.title
+function node(parent,tag,text,cls=''){
+ const el=document.createElement(tag);el.textContent=text;el.className=cls;parent.append(el);return el
+}
+function render(){
+ for(const select of document.querySelectorAll('[name=matter]')){
+ const old=select.value
+ select.replaceChildren(...data.matters.map(m=>new Option(nameOf(m),m.id)))
+ if(old)select.value=old
+ }
+ $('clients').replaceChildren(...[...new Set(data.matters.map(m=>m.client))].map(c=>new Option(c,c)))
+ active=data.entries.find(e=>e.started!=null)
+ $('capture').hidden=!!active;$('running').hidden=!active
+ if(active){
+ base=Date.now()-active.seconds*1000
+ $('task').textContent=nameOf(lookup(active))+' · '+active.work
+ tick()
+ }
+ $('cases').replaceChildren()
+ for(const m of data.matters){
+ const row=node($('cases'),'div','','row');row.style.marginTop='14px'
+ const info=node(row,'div','','info');node(info,'b',nameOf(m))
+ node(info,'small',[m.category,m.county,m.judge].filter(Boolean).join(' · '))
+ node(row,'span',cash(m.rate)+'/hr')
+ }
+ if(!data.matters.length)node($('cases'),'p','Add your first matter to begin.','empty')
+ list()
+}
+function tick(){
+ if(!active)return
+ const s=Math.max(0,Math.floor((Date.now()-base)/1000))
+ $('timer').textContent=clock(s)
+ $('estimate').textContent=(Math.ceil(s/360)/10).toFixed(1)+' h suggested'
+}
+setInterval(tick,500)
+function list(){
+ let cents=0,units=0,count=0
+ const log=$('log');log.replaceChildren()
+ for(const e of data.entries){
+ const m=lookup(e)
+ if(e.started!=null||($('filter').value&&e.status!==$('filter').value)||!(Object.values(m).join(' ')+' '+e.work).toLowerCase().includes($('search').value.toLowerCase()))continue
+ const draft=e.status==='Draft'
+ if(draft)count++;else{units+=e.units;cents+=e.cents}
+ const row=node(log,'div','','row'),info=node(row,'div','','info')
+ node(info,'small',e.day+' · '+e.status)
+ node(info,'b',e.work);node(info,'small',nameOf(m))
+ const amount=node(row,'div','','amount')
+ node(amount,'b',cash(e.cents));node(amount,'small',clock(e.seconds)+' → '+(e.units/10).toFixed(1)+' h')
+ const actions=node(row,'div','','actions')
+ for(const a of draft?['Edit','Discard','Approve']:['Reopen']){
+ node(actions,'button',a,a==='Approve'?'primary':'').onclick=()=>a==='Edit'?openEntry(e):act(a.toLowerCase(),e)
+ }
+ }
+ if(!log.children.length)node(log,'p',data.matters.length?'No matching entries. Stop a timer or add time manually.':'Start by creating a matter with a client and hourly rate.','empty')
+ $('total').textContent=cash(cents);$('hours').textContent=(units/10).toFixed(1)+' h';$('count').textContent=count
+}
+$('filter').onchange=list;$('search').oninput=list
+function act(action,e){
+ if(action==='discard'&&!confirm('Discard this draft permanently?'))return
+ if(action==='stop')clearFilter()
+ sync({action,id:e.id,version:e.version})
+}
+function clearFilter(){$('search').value='';$('filter').value=''}
+function openMatter(){$('mf').reset();$('newMatter').showModal()}
+function openEntry(e){
+ if(!data.matters.length)return openMatter()
+ editing=e
+ const f=$('ef').elements
+ f.matter.value=e?.matter||$('capture').elements.matter.value
+ f.work.value=e?.work||'';f.day.max=today();f.day.value=e?.day||today()
+ f.mins.value=e?Math.floor(e.seconds/60):'';f.secs.value=e?e.seconds%60:0
+ $('entry').showModal()
+}
+for(const form of document.forms)form.onsubmit=async event=>{
+ event.preventDefault()
+ const p=Object.fromEntries(new FormData(form))
+ for(const key of Object.keys(p))p[key]=p[key].trim()
+ if(form.id==='mf'?!p.client||!p.title:!p.work)return alert('Complete required fields.')
+ p.action=form.id==='mf'?'matter':form.id==='capture'?'start':editing?'edit':'manual'
+ if(form.id==='ef'){
+ p.seconds=60*p.mins+Number(p.secs)
+ if(!p.seconds||p.seconds>86400)return alert('Enter 1 second to 24 hours.')
+ if(editing)Object.assign(p,{id:editing.id,version:editing.version})
+ clearFilter()
+ }
+ if(await sync(p)){
+ if(form.id==='mf')$('capture').elements.matter.value=Math.max(...data.matters.map(m=>m.id))
+ form.closest('dialog')?.close()
+ if(form.id==='capture')form.elements.work.value=''
+ }
+}
+sync()
+</script></html>
